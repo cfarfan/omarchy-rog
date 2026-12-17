@@ -364,7 +364,15 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(348))
+    contentWidth: popup.fittedContentWidth(
+      Math.max(
+        Style.space(360),
+        headerTitle.implicitWidth
+          + (headerTemps.visible ? (Style.space(24) + headerTemps.implicitWidth) : 0)
+          + popup.padding * 2
+          + Style.space(8)
+      )
+    )
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
@@ -402,13 +410,17 @@ BarWidget {
         width: parent.width
         spacing: Style.space(9)
 
-        // Header: Product name + live temps
-        Row {
+        // Header: Product name + live temps (auto-expands popup with guaranteed gap)
+        Item {
           width: parent.width
-          spacing: column.colGap
+          height: Math.max(headerTitle.implicitHeight, headerTemps.implicitHeight)
 
           Text {
-            width: root.daemonOnline ? parent.width * 0.62 : parent.width
+            id: headerTitle
+            anchors.left: parent.left
+            anchors.right: headerTemps.visible ? headerTemps.left : parent.right
+            anchors.rightMargin: headerTemps.visible ? Style.space(20) : 0
+            anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             elide: Text.ElideRight
             text: root.daemonOnline ? root.productName : strings.t("title.disconnected")
@@ -419,8 +431,9 @@ BarWidget {
           }
 
           Text {
-            visible: root.daemonOnline
-            width: parent.width * 0.38 - column.colGap
+            id: headerTemps
+            visible: root.daemonOnline && (root.cpuTemp >= 0 || root.gpuTemp >= 0)
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             horizontalAlignment: Text.AlignRight
             textFormat: Text.PlainText
