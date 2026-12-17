@@ -67,6 +67,7 @@ BarWidget {
   property int oledDimPct: 100
   property bool oledTargetMode: false
   property string barBackground: ""
+  property string tempUnit: "c"
 
   // CPU-Z style System Info
   property var sysInfo: ({})
@@ -102,6 +103,14 @@ BarWidget {
 
   function sanitize(text) {
     return String(text || "").replace(/[<>]/g, "")
+  }
+
+  function formatTemp(celsius) {
+    var c = Number(celsius)
+    if (root.tempUnit === "f") {
+      return Commons.I18n.formatNumber(Math.round(c * 9 / 5 + 32)) + "°F"
+    }
+    return Commons.I18n.formatNumber(Math.round(c)) + "°C"
   }
 
   function armouryVal(key, fallback) {
@@ -169,6 +178,9 @@ BarWidget {
       if (!parsed || !parsed.status) return
       var st = parsed.status
       root.daemonOnline = true
+      if (st.temp_unit === "f" || st.temp_unit === "c") {
+        root.tempUnit = String(st.temp_unit)
+      }
       if (st.popup_seq !== null && st.popup_seq !== undefined) {
         var seq = Number(st.popup_seq)
         if (root.lastPopupSeq >= 0 && seq !== root.lastPopupSeq) {
@@ -311,7 +323,7 @@ BarWidget {
   readonly property string barLabel: {
     if (!root.daemonOnline) return "\u{F0322}"
     if (root.cpuTemp >= 0) {
-      return "\u{F0322} " + root.perfShort + " " + Commons.I18n.formatNumber(root.cpuTemp) + "°"
+      return "\u{F0322} " + root.perfShort + " " + root.formatTemp(root.cpuTemp)
     }
     return "\u{F0322} " + root.perfShort
   }
@@ -414,8 +426,8 @@ BarWidget {
             textFormat: Text.PlainText
             text: {
               var parts = []
-              if (root.cpuTemp >= 0) parts.push("CPU " + Commons.I18n.formatNumber(root.cpuTemp) + "°")
-              if (root.gpuTemp >= 0) parts.push("GPU " + Commons.I18n.formatNumber(root.gpuTemp) + "°")
+              if (root.cpuTemp >= 0) parts.push("CPU " + root.formatTemp(root.cpuTemp))
+              if (root.gpuTemp >= 0) parts.push("GPU " + root.formatTemp(root.gpuTemp))
               return parts.join(" · ")
             }
             color: Commons.Color.popups.text
@@ -423,6 +435,12 @@ BarWidget {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.runAction(["set-temp-unit", root.tempUnit === "f" ? "c" : "f"])
+            }
           }
         }
 
@@ -1262,7 +1280,9 @@ BarWidget {
                   anchors.verticalCenter: parent.verticalCenter
                   horizontalAlignment: Text.AlignHCenter
                   textFormat: Text.PlainText
-                  text: Commons.I18n.formatNumber(root.armouryVal(modelData.key, modelData.lo)) + modelData.unit
+                  text: modelData.key === "nv_temp_target"
+                    ? root.formatTemp(root.armouryVal(modelData.key, modelData.lo))
+                    : (Commons.I18n.formatNumber(root.armouryVal(modelData.key, modelData.lo)) + modelData.unit)
                   color: Commons.Color.popups.text
                   font.family: Style.font.family
                   font.pixelSize: Style.font.body
@@ -1531,11 +1551,11 @@ BarWidget {
                     anchors.bottom: parent.bottom
                     horizontalAlignment: Text.AlignHCenter
                     textFormat: Text.PlainText
-                    text: Commons.I18n.formatNumber(modelData.temp) + "°"
+                    text: root.formatTemp(modelData.temp)
                     color: parent.isHot ? Commons.Color.accent : Commons.Color.popups.text
                     opacity: parent.isHot ? 1.0 : 0.75
                     font.family: Style.font.family
-                    font.pixelSize: Style.font.caption - 1
+                    font.pixelSize: Style.font.caption - 2
                     font.bold: parent.isHot
                   }
 
@@ -1643,10 +1663,10 @@ BarWidget {
                     spacing: Style.space(4)
 
                     Text {
-                      width: Style.space(34)
+                      width: Style.space(42)
                       anchors.verticalCenter: parent.verticalCenter
                       textFormat: Text.PlainText
-                      text: Commons.I18n.formatNumber(modelData.temp) + "°"
+                      text: root.formatTemp(modelData.temp)
                       color: Commons.Color.popups.text
                       opacity: 0.78
                       font.family: Style.font.family
@@ -2011,6 +2031,64 @@ BarWidget {
           visible: root.daemonOnline && root.activeTabId === "info"
           width: parent.width
           spacing: Style.space(5)
+
+          // Temp Unit selector: °C | °F
+          Row {
+            width: parent.width
+            spacing: column.colGap
+
+            Text {
+              width: column.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("label.tempUnit")
+              color: Commons.Color.popups.text
+              opacity: 0.82
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+
+            Row {
+              width: column.controlWidth
+              spacing: Style.space(4)
+
+              Repeater {
+                model: [
+                  { id: "c", label: "°C" },
+                  { id: "f", label: "°F" }
+                ]
+
+                Rectangle {
+                  required property var modelData
+                  readonly property bool isSel: root.tempUnit === modelData.id
+                  width: (column.controlWidth - Style.space(4)) / 2
+                  height: Style.space(22)
+                  radius: Style.cornerRadius
+                  color: isSel ? column.activeTabFill : (tuMa.containsMouse ? column.hoverFill : "transparent")
+                  border.width: 1
+                  border.color: isSel ? Commons.Color.accent : column.subtleBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: modelData.label
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: parent.isSel
+                  }
+
+                  MouseArea {
+                    id: tuMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.runAction(["set-temp-unit", modelData.id])
+                  }
+                }
+              }
+            }
+          }
 
           readonly property var infoRows: {
             var s = root.sysInfo || ({})

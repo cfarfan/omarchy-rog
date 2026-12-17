@@ -128,8 +128,17 @@ impl DaemonState {
     }
 
     fn status(&self) -> DaemonStatus {
+        let temp_unit = self
+            .config
+            .default
+            .temp_unit
+            .as_deref()
+            .filter(|u| *u == "f")
+            .unwrap_or("c")
+            .to_string();
         DaemonStatus {
             popup_seq: self.popup_seq,
+            temp_unit,
             active_profile: self.active_profile.clone(),
             manual_profile: self.manual_profile.is_some(),
             active_window_class: self.active_window_class.clone(),
@@ -776,6 +785,21 @@ impl DaemonState {
                     oled::turn_screen_off(&self.oled.monitor_name)
                 }
             }
+            IpcRequest::SetTempUnit { unit } => {
+                let norm = match unit.trim().to_ascii_lowercase().as_str() {
+                    "f" | "fahrenheit" => "f",
+                    "c" | "celsius" => "c",
+                    other => return IpcResponse {
+                        ok: false,
+                        error: Some(format!("Unknown temp unit '{other}' (use c or f)")),
+                        status: None,
+                    },
+                };
+                self.config.default.temp_unit = Some(norm.to_string());
+                let _ = self.config.save();
+                changed = true;
+                Ok(())
+            }
         };
 
         if changed {
@@ -914,7 +938,8 @@ Commands:
   set-oled-dim <30..100>                      Set OLED flicker-free software dimming %
   toggle-oled-target                          Toggle OLED Target Mode (dim inactive windows)
   set-refresh-rate <hz>                       Set internal OLED panel refresh rate
-  oled-screen-off                             Turn OLED panel off immediately (DPMS off)"
+  oled-screen-off                             Turn OLED panel off immediately (DPMS off)
+  set-temp-unit <c|f>                         Set temperature display unit (Celsius or Fahrenheit)"
     );
 }
 
@@ -1043,6 +1068,9 @@ fn main() {
             hz: pos_args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60),
         },
         "oled-screen-off" => IpcRequest::OledScreenOff,
+        "set-temp-unit" => IpcRequest::SetTempUnit {
+            unit: pos_args.get(1).cloned().unwrap_or_else(|| "c".into()),
+        },
         "-h" | "--help" | "help" => {
             print_usage();
             return;

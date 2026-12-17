@@ -58,6 +58,7 @@ pub enum IpcRequest {
     ToggleOledTarget,
     SetRefreshRate { hz: u32 },
     OledScreenOff,
+    SetTempUnit { unit: String },
 }
 
 impl IpcRequest {
@@ -166,6 +167,9 @@ impl IpcRequest {
             Self::ToggleOledTarget => r#"{"cmd":"toggle_oled_target"}"#.into(),
             Self::SetRefreshRate { hz } => format!(r#"{{"cmd":"set_refresh_rate","hz":{hz}}}"#),
             Self::OledScreenOff => r#"{"cmd":"oled_screen_off"}"#.into(),
+            Self::SetTempUnit { unit } => {
+                format!(r#"{{"cmd":"set_temp_unit","unit":{}}}"#, json::escape_str(unit))
+            }
         }
     }
 
@@ -236,6 +240,9 @@ impl IpcRequest {
                 hz: json::get_i64(s, "hz").ok_or("Missing hz")?.clamp(30, 480) as u32,
             }),
             "oled_screen_off" => Ok(Self::OledScreenOff),
+            "set_temp_unit" => Ok(Self::SetTempUnit {
+                unit: json::get_str(s, "unit").ok_or("Missing unit")?,
+            }),
             other => Err(format!("Unknown cmd '{other}'")),
         }
     }
@@ -245,6 +252,7 @@ impl IpcRequest {
 pub struct DaemonStatus {
     pub popup_seq: u64,
     pub active_profile: String,
+    pub temp_unit: String,
     pub manual_profile: bool,
     pub active_window_class: String,
     pub profiles: Vec<String>,
@@ -309,7 +317,7 @@ impl DaemonStatus {
 
         format!(
             concat!(
-                r#"{{"popup_seq":{},"active_profile":{},"manual_profile":{},"active_window_class":{},"profiles":[{}],"open_windows":[{}],"#,
+                r#"{{"popup_seq":{},"temp_unit":{},"active_profile":{},"manual_profile":{},"active_window_class":{},"profiles":[{}],"open_windows":[{}],"#,
                 r#""product_name":{},"platform_profile":{},"platform_choices":[{}],"#,
                 r#""battery_pct":{},"battery_status":{},"charge_limit":{},"#,
                 r#""kbd_brightness":{},"kbd_max_brightness":{},"#,
@@ -322,6 +330,7 @@ impl DaemonStatus {
                 r#""sysinfo":{}}}"#
             ),
             self.popup_seq,
+            json::escape_str(&self.temp_unit),
             json::escape_str(&self.active_profile),
             self.manual_profile,
             json::escape_str(&self.active_window_class),

@@ -34,6 +34,7 @@ pub struct ProfileSettings {
     pub oled_dim_pct: Option<u8>,
     pub oled_target_mode: Option<bool>,
     pub oled_refresh_hz: Option<u32>,
+    pub temp_unit: Option<String>,
 }
 
 impl ProfileSettings {
@@ -63,6 +64,7 @@ impl ProfileSettings {
             oled_dim_pct: overlay.oled_dim_pct.or(self.oled_dim_pct),
             oled_target_mode: overlay.oled_target_mode.or(self.oled_target_mode),
             oled_refresh_hz: overlay.oled_refresh_hz.or(self.oled_refresh_hz),
+            temp_unit: overlay.temp_unit.clone().or_else(|| self.temp_unit.clone()),
         }
     }
 
@@ -322,6 +324,7 @@ fn apply_kv(s: &mut ProfileSettings, key: &str, val: &str) {
         "oled_dim_pct" => s.oled_dim_pct = val.parse().ok(),
         "oled_target_mode" => s.oled_target_mode = parse_bool(val),
         "oled_refresh_hz" => s.oled_refresh_hz = val.parse().ok(),
+        "temp_unit" => s.temp_unit = Some(val.to_ascii_lowercase()),
         _ => {}
     }
 }
@@ -398,6 +401,9 @@ fn write_settings_toml(out: &mut String, s: &ProfileSettings) {
     }
     if let Some(v) = s.oled_refresh_hz {
         out.push_str(&format!("oled_refresh_hz = {v}\n"));
+    }
+    if let Some(v) = &s.temp_unit {
+        out.push_str(&format!("temp_unit = {}\n", quote(v)));
     }
 }
 
