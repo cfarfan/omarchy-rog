@@ -6,6 +6,7 @@ mod json;
 mod oled;
 mod slash;
 mod sysfs;
+mod sysinfo;
 
 use std::env;
 use std::fs;
@@ -25,6 +26,7 @@ use ipc::{
 use oled::OledState;
 use slash::{SlashMode, SlashState, apply_slash, find_slash_hidraw};
 use sysfs::{FanCurve, HardwareSnapshot};
+use sysinfo::SystemInfo;
 
 struct DaemonState {
     config: AppConfig,
@@ -38,6 +40,7 @@ struct DaemonState {
     oled: OledState,
     hyprsunset_child: Option<Child>,
     hw: HardwareSnapshot,
+    sysinfo: SystemInfo,
     watchers: Vec<UnixStream>,
     last_sensor_poll: Instant,
 }
@@ -76,6 +79,8 @@ impl DaemonState {
             }
         }
         let hw = sysfs::read_hardware_snapshot(true);
+        let dgpu_off = hw.armoury.get("dgpu_disable").map(|a| a.value != 0).unwrap_or(false);
+        let sysinfo = sysinfo::collect(!dgpu_off);
 
         let mut st = Self {
             config,
@@ -89,6 +94,7 @@ impl DaemonState {
             oled,
             hyprsunset_child: None,
             hw,
+            sysinfo,
             watchers: Vec::new(),
             last_sensor_poll: Instant::now(),
         };
@@ -111,6 +117,13 @@ impl DaemonState {
         if !poll_gpu {
             self.hw.gpu_temp_c = prev_gpu_temp;
         }
+        let dgpu_off = self
+            .hw
+            .armoury
+            .get("dgpu_disable")
+            .map(|a| a.value != 0)
+            .unwrap_or(false);
+        self.sysinfo = sysinfo::collect(poll_gpu && !dgpu_off);
         self.last_sensor_poll = Instant::now();
     }
 
@@ -126,6 +139,7 @@ impl DaemonState {
             aura: self.aura.clone(),
             slash: self.slash.clone(),
             oled: self.oled.clone(),
+            sysinfo: self.sysinfo.clone(),
         }
     }
 

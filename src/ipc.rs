@@ -10,6 +10,7 @@ use crate::json;
 use crate::oled::OledState;
 use crate::slash::SlashState;
 use crate::sysfs::{FanCurve, HardwareSnapshot};
+use crate::sysinfo::SystemInfo;
 
 pub fn socket_path() -> PathBuf {
     let runtime = env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
@@ -252,6 +253,7 @@ pub struct DaemonStatus {
     pub aura: AuraState,
     pub slash: SlashState,
     pub oled: OledState,
+    pub sysinfo: SystemInfo,
 }
 
 fn fan_curve_json(curve: &Option<FanCurve>) -> String {
@@ -316,7 +318,8 @@ impl DaemonStatus {
                 r#""cpu_fan_curve":{},"gpu_fan_curve":{},"#,
                 r#""aura":{{"available":{},"mode":{},"color1":{},"color2":{},"speed":{}}},"#,
                 r#""slash":{{"available":{},"enabled":{},"mode":{},"brightness":{},"interval":{}}},"#,
-                r#""oled":{{"available":{},"panel_model":{},"monitor_name":{},"refresh_hz":{},"available_hz":[{}],"dim_pct":{},"target_mode":{}}}}}"#
+                r#""oled":{{"available":{},"panel_model":{},"monitor_name":{},"refresh_hz":{},"available_hz":[{}],"dim_pct":{},"target_mode":{}}},"#,
+                r#""sysinfo":{}}}"#
             ),
             self.popup_seq,
             json::escape_str(&self.active_profile),
@@ -357,6 +360,7 @@ impl DaemonStatus {
             oled_hz_json.join(","),
             self.oled.dim_pct,
             self.oled.target_mode,
+            self.sysinfo.to_json(),
         )
     }
 }
