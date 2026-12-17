@@ -66,6 +66,7 @@ BarWidget {
   property var oledAvailableHz: []
   property int oledDimPct: 100
   property bool oledTargetMode: false
+  property string barBackground: ""
 
   readonly property var auraColors: [
     "#FF2A2A", "#FF6B00", "#FFD000", "#00E676",
@@ -170,6 +171,7 @@ BarWidget {
         if (root.lastPopupSeq >= 0 && seq !== root.lastPopupSeq) {
           root.popupOpen = !root.popupOpen
           if (!root.popupOpen) root.managingProfiles = false
+          else root.refreshBarBackground()
         }
         root.lastPopupSeq = seq
       }
@@ -273,6 +275,26 @@ BarWidget {
     }
   }
 
+  Process {
+    id: barBgProc
+    command: ["omarchy", "bar", "background"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var val = String(text || "").trim().toLowerCase()
+        if (val === "glassy" || val === "none" || val === "opaque") {
+          root.barBackground = val
+        }
+      }
+    }
+  }
+
+  function refreshBarBackground() {
+    if (!barBgProc.running) {
+      barBgProc.running = true
+    }
+  }
+
   readonly property string perfShort: {
     if (root.platformProfile === "quiet") return "Q"
     if (root.platformProfile === "performance") return "P"
@@ -311,6 +333,7 @@ BarWidget {
           root.managingProfiles = false
         } else {
           root.runAction(["status"])
+          root.refreshBarBackground()
         }
       }
     }
@@ -1897,12 +1920,13 @@ BarWidget {
 
                 Rectangle {
                   required property var modelData
+                  readonly property bool isSel: root.barBackground === modelData.id
                   width: (column.controlWidth - Style.space(8)) / 3
                   height: column.controlHeight
                   radius: Style.cornerRadius
-                  color: barBgMa.containsMouse ? column.hoverFill : "transparent"
+                  color: isSel ? column.activeTabFill : (barBgMa.containsMouse ? column.hoverFill : "transparent")
                   border.width: 1
-                  border.color: column.subtleBorder
+                  border.color: isSel ? Commons.Color.accent : column.subtleBorder
 
                   Text {
                     anchors.centerIn: parent
@@ -1911,6 +1935,7 @@ BarWidget {
                     color: Commons.Color.popups.text
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
+                    font.bold: parent.isSel
                   }
 
                   MouseArea {
@@ -1918,7 +1943,10 @@ BarWidget {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.bar.run("omarchy bar background " + modelData.id)
+                    onClicked: {
+                      root.barBackground = modelData.id
+                      root.bar.run("omarchy bar background " + modelData.id)
+                    }
                   }
                 }
               }
