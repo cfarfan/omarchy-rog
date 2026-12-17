@@ -322,15 +322,15 @@ BarWidget {
         0.22
       )
       readonly property color hoverFill: Qt.rgba(
-        Commons.Color.popups.accent.r,
-        Commons.Color.popups.accent.g,
-        Commons.Color.popups.accent.b,
+        Commons.Color.accent.r,
+        Commons.Color.accent.g,
+        Commons.Color.accent.b,
         0.25
       )
       readonly property color activeTabFill: Qt.rgba(
-        Commons.Color.popups.accent.r,
-        Commons.Color.popups.accent.g,
-        Commons.Color.popups.accent.b,
+        Commons.Color.accent.r,
+        Commons.Color.accent.g,
+        Commons.Color.accent.b,
         0.35
       )
 
@@ -411,7 +411,7 @@ BarWidget {
               radius: Style.cornerRadius
               color: root.activeTab === index ? column.activeTabFill : (tabMa.containsMouse ? column.hoverFill : "transparent")
               border.width: 1
-              border.color: root.activeTab === index ? Commons.Color.popups.accent : column.subtleBorder
+              border.color: root.activeTab === index ? Commons.Color.accent : column.subtleBorder
 
               Text {
                 anchors.centerIn: parent
@@ -588,7 +588,7 @@ BarWidget {
                   radius: Style.cornerRadius
                   color: root.platformProfile === modelData.id ? column.activeTabFill : (perfMa.containsMouse ? column.hoverFill : "transparent")
                   border.width: 1
-                  border.color: root.platformProfile === modelData.id ? Commons.Color.popups.accent : column.subtleBorder
+                  border.color: root.platformProfile === modelData.id ? Commons.Color.accent : column.subtleBorder
 
                   Text {
                     anchors.centerIn: parent
@@ -642,7 +642,7 @@ BarWidget {
                   radius: Style.cornerRadius
                   color: root.chargeLimit === modelData ? column.activeTabFill : (chgMa.containsMouse ? column.hoverFill : "transparent")
                   border.width: 1
-                  border.color: root.chargeLimit === modelData ? Commons.Color.popups.accent : column.subtleBorder
+                  border.color: root.chargeLimit === modelData ? Commons.Color.accent : column.subtleBorder
 
                   Text {
                     anchors.centerIn: parent
@@ -695,7 +695,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: isSel ? column.activeTabFill : (ecoMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: isSel ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: isSel ? Commons.Color.accent : column.subtleBorder
                 Text {
                   anchors.centerIn: parent
                   textFormat: Text.PlainText
@@ -722,7 +722,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: isSel ? column.activeTabFill : (stdMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: isSel ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: isSel ? Commons.Color.accent : column.subtleBorder
                 Text {
                   anchors.centerIn: parent
                   textFormat: Text.PlainText
@@ -754,7 +754,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: isSel ? column.activeTabFill : (muxMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: isSel ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: isSel ? Commons.Color.accent : column.subtleBorder
                 Text {
                   anchors.centerIn: parent
                   textFormat: Text.PlainText
@@ -780,7 +780,7 @@ BarWidget {
             width: parent.width
             textFormat: Text.PlainText
             text: "⚠ " + strings.t("hint.reboot")
-            color: Commons.Color.popups.accent
+            color: Commons.Color.accent
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
@@ -822,7 +822,7 @@ BarWidget {
                   radius: Style.cornerRadius
                   color: root.kbdBrightness === modelData ? column.activeTabFill : (kbMa.containsMouse ? column.hoverFill : "transparent")
                   border.width: 1
-                  border.color: root.kbdBrightness === modelData ? Commons.Color.popups.accent : column.subtleBorder
+                  border.color: root.kbdBrightness === modelData ? Commons.Color.accent : column.subtleBorder
 
                   Text {
                     anchors.centerIn: parent
@@ -928,7 +928,7 @@ BarWidget {
                   radius: Style.cornerRadius
                   color: root.auraSpeed === modelData.id ? column.activeTabFill : (spMa.containsMouse ? column.hoverFill : "transparent")
                   border.width: 1
-                  border.color: root.auraSpeed === modelData.id ? Commons.Color.popups.accent : column.subtleBorder
+                  border.color: root.auraSpeed === modelData.id ? Commons.Color.accent : column.subtleBorder
 
                   Text {
                     anchors.centerIn: parent
@@ -1023,7 +1023,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: root.slashEnabled ? column.activeTabFill : (slTogMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: root.slashEnabled ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: root.slashEnabled ? Commons.Color.accent : column.subtleBorder
 
                 Text {
                   anchors.centerIn: parent
@@ -1256,7 +1256,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: isOn ? column.activeTabFill : (togMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: isOn ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: isOn ? Commons.Color.accent : column.subtleBorder
 
                 Text {
                   anchors.centerIn: parent
@@ -1319,7 +1319,7 @@ BarWidget {
                 radius: Style.cornerRadius
                 color: root.activeFanChannel === modelData.idx ? column.activeTabFill : (fcMa.containsMouse ? column.hoverFill : "transparent")
                 border.width: 1
-                border.color: root.activeFanChannel === modelData.idx ? Commons.Color.popups.accent : column.subtleBorder
+                border.color: root.activeFanChannel === modelData.idx ? Commons.Color.accent : column.subtleBorder
 
                 Text {
                   anchors.centerIn: parent
@@ -1353,7 +1353,7 @@ BarWidget {
               radius: Style.cornerRadius
               color: !fansTab.isCustom ? column.activeTabFill : (faMa.containsMouse ? column.hoverFill : "transparent")
               border.width: 1
-              border.color: !fansTab.isCustom ? Commons.Color.popups.accent : column.subtleBorder
+              border.color: !fansTab.isCustom ? Commons.Color.accent : column.subtleBorder
               Text {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
@@ -1378,7 +1378,7 @@ BarWidget {
               radius: Style.cornerRadius
               color: fansTab.isCustom ? column.activeTabFill : (fcuMa.containsMouse ? column.hoverFill : "transparent")
               border.width: 1
-              border.color: fansTab.isCustom ? Commons.Color.popups.accent : column.subtleBorder
+              border.color: fansTab.isCustom ? Commons.Color.accent : column.subtleBorder
               Text {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
@@ -1455,8 +1455,8 @@ BarWidget {
                       anchors.bottom: parent.bottom
                       radius: Style.space(3)
                       color: parent.parent.isHot
-                        ? Commons.Color.popups.accent
-                        : Qt.rgba(Commons.Color.popups.accent.r, Commons.Color.popups.accent.g, Commons.Color.popups.accent.b, fansTab.isCustom ? 0.65 : 0.42)
+                        ? Commons.Color.accent
+                        : Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, fansTab.isCustom ? 0.65 : 0.42)
                       Behavior on height { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
                     }
                   }
@@ -1469,7 +1469,7 @@ BarWidget {
                     horizontalAlignment: Text.AlignHCenter
                     textFormat: Text.PlainText
                     text: Commons.I18n.formatNumber(modelData.temp) + "°"
-                    color: parent.isHot ? Commons.Color.popups.accent : Commons.Color.popups.text
+                    color: parent.isHot ? Commons.Color.accent : Commons.Color.popups.text
                     opacity: parent.isHot ? 1.0 : 0.75
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption - 1
@@ -1692,7 +1692,7 @@ BarWidget {
             radius: Style.cornerRadius
             color: newMa.containsMouse ? column.hoverFill : column.activeTabFill
             border.width: 1
-            border.color: Commons.Color.popups.accent
+            border.color: Commons.Color.accent
             Text {
               anchors.centerIn: parent
               textFormat: Text.PlainText
@@ -1729,7 +1729,7 @@ BarWidget {
               radius: Style.cornerRadius
               color: root.activeProfile === modelData ? column.activeTabFill : (pItemMa.containsMouse ? column.hoverFill : "transparent")
               border.width: 1
-              border.color: root.activeProfile === modelData ? Commons.Color.popups.accent : column.subtleBorder
+              border.color: root.activeProfile === modelData ? Commons.Color.accent : column.subtleBorder
               Text {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
