@@ -3,6 +3,7 @@ mod config;
 mod hyprland;
 mod ipc;
 mod json;
+mod oled;
 mod slash;
 mod sysfs;
 
@@ -10,6 +11,7 @@ use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::process::Child;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -20,6 +22,7 @@ use config::{AppConfig, AppProfile};
 use ipc::{
     DaemonStatus, IpcRequest, IpcResponse, run_watch_client, send_request_raw, socket_path,
 };
+use oled::OledState;
 use slash::{SlashMode, SlashState, apply_slash, find_slash_hidraw};
 use sysfs::{FanCurve, HardwareSnapshot};
 
@@ -32,6 +35,8 @@ struct DaemonState {
     aura: AuraState,
     slash: SlashState,
     slash_initialized: bool,
+    oled: OledState,
+    hyprsunset_child: Option<Child>,
     hw: HardwareSnapshot,
     watchers: Vec<UnixStream>,
     last_sensor_poll: Instant,
@@ -55,6 +60,21 @@ impl DaemonState {
             brightness: slash_br,
             interval: slash_int,
         };
+        let (oled_available, panel_model) = oled::detect_oled_panel();
+        let mut oled = OledState {
+            available: oled_available,
+            panel_model,
+            dim_pct: config.default.oled_dim_pct.unwrap_or(100).clamp(30, 100),
+            target_mode: config.default.oled_target_mode.unwrap_or(false),
+            ..Default::default()
+        };
+        if oled.available {
+            if let Some(info) = oled::query_edp_monitor() {
+                oled.monitor_name = info.name;
+                oled.refresh_hz = info.refresh_hz;
+                oled.available_hz = info.available_hz;
+            }
+        }
         let hw = sysfs::read_hardware_snapshot(true);
 
         let mut st = Self {
@@ -66,6 +86,8 @@ impl DaemonState {
             aura,
             slash,
             slash_initialized: false,
+            oled,
+            hyprsunset_child: None,
             hw,
             watchers: Vec::new(),
             last_sensor_poll: Instant::now(),
@@ -77,6 +99,13 @@ impl DaemonState {
     fn refresh_hw(&mut self, poll_gpu: bool) {
         self.aura.available = find_aura_hidraw().is_some();
         self.slash.available = find_slash_hidraw().is_some();
+        if self.oled.available {
+            if let Some(info) = oled::query_edp_monitor() {
+                self.oled.monitor_name = info.name;
+                self.oled.refresh_hz = info.refresh_hz;
+                self.oled.available_hz = info.available_hz;
+            }
+        }
         let prev_gpu_temp = self.hw.gpu_temp_c;
         self.hw = sysfs::read_hardware_snapshot(poll_gpu);
         if !poll_gpu {
@@ -96,6 +125,7 @@ impl DaemonState {
             hw: self.hw.clone(),
             aura: self.aura.clone(),
             slash: self.slash.clone(),
+            oled: self.oled.clone(),
         }
     }
 
@@ -183,6 +213,25 @@ impl DaemonState {
         if self.slash.available {
             if apply_slash(sl_en, sl_mode, sl_br, sl_int, !self.slash_initialized).is_ok() {
                 self.slash_initialized = true;
+            }
+        }
+
+        // OLED Care settings (only applied on OLED panels)
+        if self.oled.available {
+            if let Some(dim) = eff.oled_dim_pct {
+                if let Ok(applied) = oled::apply_flicker_free_dim(dim, &mut self.hyprsunset_child) {
+                    self.oled.dim_pct = applied;
+                }
+            }
+            if let Some(target) = eff.oled_target_mode {
+                if oled::set_target_mode(target).is_ok() {
+                    self.oled.target_mode = target;
+                }
+            }
+            if let Some(hz) = eff.oled_refresh_hz {
+                if let Ok(applied_hz) = oled::set_refresh_rate(hz) {
+                    self.oled.refresh_hz = applied_hz;
+                }
             }
         }
 
@@ -653,6 +702,66 @@ impl DaemonState {
                     }
                 }
             }
+            IpcRequest::SetOledDim { pct } => {
+                if !self.oled.available {
+                    Err("OLED panel not detected".into())
+                } else {
+                    match oled::apply_flicker_free_dim(pct, &mut self.hyprsunset_child) {
+                        Ok(applied) => {
+                            self.oled.dim_pct = applied;
+                            if let Some(s) = self.config.settings_mut(&self.active_profile) {
+                                s.oled_dim_pct = Some(applied);
+                            }
+                            let _ = self.config.save();
+                            changed = true;
+                            Ok(())
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+            }
+            IpcRequest::ToggleOledTarget => {
+                if !self.oled.available {
+                    Err("OLED panel not detected".into())
+                } else {
+                    let next = !self.oled.target_mode;
+                    let res = oled::set_target_mode(next);
+                    if res.is_ok() {
+                        self.oled.target_mode = next;
+                        if let Some(s) = self.config.settings_mut(&self.active_profile) {
+                            s.oled_target_mode = Some(next);
+                        }
+                        let _ = self.config.save();
+                        changed = true;
+                    }
+                    res
+                }
+            }
+            IpcRequest::SetRefreshRate { hz } => {
+                if !self.oled.available {
+                    Err("OLED panel not detected".into())
+                } else {
+                    match oled::set_refresh_rate(hz) {
+                        Ok(applied) => {
+                            self.oled.refresh_hz = applied;
+                            if let Some(s) = self.config.settings_mut(&self.active_profile) {
+                                s.oled_refresh_hz = Some(applied);
+                            }
+                            let _ = self.config.save();
+                            changed = true;
+                            Ok(())
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+            }
+            IpcRequest::OledScreenOff => {
+                if !self.oled.available {
+                    Err("OLED panel not detected".into())
+                } else {
+                    oled::turn_screen_off(&self.oled.monitor_name)
+                }
+            }
         };
 
         if changed {
@@ -787,7 +896,11 @@ Commands:
   set-profile <name|auto>                     Switch profile or return to auto window matching
   create-profile <name> [regex]               Create a per-app profile
   rename-profile <old> <new>                  Rename a profile
-  delete-profile <name>                       Delete a profile"
+  delete-profile <name>                       Delete a profile
+  set-oled-dim <30..100>                      Set OLED flicker-free software dimming %
+  toggle-oled-target                          Toggle OLED Target Mode (dim inactive windows)
+  set-refresh-rate <hz>                       Set internal OLED panel refresh rate
+  oled-screen-off                             Turn OLED panel off immediately (DPMS off)"
     );
 }
 
@@ -908,6 +1021,14 @@ fn main() {
         "delete-profile" => IpcRequest::DeleteProfile {
             name: pos_args.get(1).cloned().unwrap_or_default(),
         },
+        "set-oled-dim" => IpcRequest::SetOledDim {
+            pct: pos_args.get(1).and_then(|s| s.parse().ok()).unwrap_or(100),
+        },
+        "toggle-oled-target" => IpcRequest::ToggleOledTarget,
+        "set-refresh-rate" => IpcRequest::SetRefreshRate {
+            hz: pos_args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60),
+        },
+        "oled-screen-off" => IpcRequest::OledScreenOff,
         "-h" | "--help" | "help" => {
             print_usage();
             return;

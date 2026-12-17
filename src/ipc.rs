@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use crate::aura::AuraState;
 use crate::json;
+use crate::oled::OledState;
 use crate::slash::SlashState;
 use crate::sysfs::{FanCurve, HardwareSnapshot};
 
@@ -52,6 +53,10 @@ pub enum IpcRequest {
     CreateProfile { name: String, class_regex: String },
     RenameProfile { old_name: String, new_name: String },
     DeleteProfile { name: String },
+    SetOledDim { pct: u8 },
+    ToggleOledTarget,
+    SetRefreshRate { hz: u32 },
+    OledScreenOff,
 }
 
 impl IpcRequest {
@@ -156,6 +161,10 @@ impl IpcRequest {
                 r#"{{"cmd":"delete_profile","name":{}}}"#,
                 json::escape_str(name)
             ),
+            Self::SetOledDim { pct } => format!(r#"{{"cmd":"set_oled_dim","pct":{pct}}}"#),
+            Self::ToggleOledTarget => r#"{"cmd":"toggle_oled_target"}"#.into(),
+            Self::SetRefreshRate { hz } => format!(r#"{{"cmd":"set_refresh_rate","hz":{hz}}}"#),
+            Self::OledScreenOff => r#"{"cmd":"oled_screen_off"}"#.into(),
         }
     }
 
@@ -218,6 +227,14 @@ impl IpcRequest {
             "delete_profile" => Ok(Self::DeleteProfile {
                 name: json::get_str(s, "name").ok_or("Missing name")?,
             }),
+            "set_oled_dim" => Ok(Self::SetOledDim {
+                pct: json::get_i64(s, "pct").ok_or("Missing pct")?.clamp(30, 100) as u8,
+            }),
+            "toggle_oled_target" => Ok(Self::ToggleOledTarget),
+            "set_refresh_rate" => Ok(Self::SetRefreshRate {
+                hz: json::get_i64(s, "hz").ok_or("Missing hz")?.clamp(30, 480) as u32,
+            }),
+            "oled_screen_off" => Ok(Self::OledScreenOff),
             other => Err(format!("Unknown cmd '{other}'")),
         }
     }
@@ -234,6 +251,7 @@ pub struct DaemonStatus {
     pub hw: HardwareSnapshot,
     pub aura: AuraState,
     pub slash: SlashState,
+    pub oled: OledState,
 }
 
 fn fan_curve_json(curve: &Option<FanCurve>) -> String {
@@ -280,6 +298,13 @@ impl DaemonStatus {
             })
             .collect();
 
+        let oled_hz_json: Vec<String> = self
+            .oled
+            .available_hz
+            .iter()
+            .map(|h| h.to_string())
+            .collect();
+
         format!(
             concat!(
                 r#"{{"popup_seq":{},"active_profile":{},"manual_profile":{},"active_window_class":{},"profiles":[{}],"open_windows":[{}],"#,
@@ -290,7 +315,8 @@ impl DaemonStatus {
                 r#""pending_reboot":{},"armoury":{{{}}},"#,
                 r#""cpu_fan_curve":{},"gpu_fan_curve":{},"#,
                 r#""aura":{{"available":{},"mode":{},"color1":{},"color2":{},"speed":{}}},"#,
-                r#""slash":{{"available":{},"enabled":{},"mode":{},"brightness":{},"interval":{}}}}}"#
+                r#""slash":{{"available":{},"enabled":{},"mode":{},"brightness":{},"interval":{}}},"#,
+                r#""oled":{{"available":{},"panel_model":{},"monitor_name":{},"refresh_hz":{},"available_hz":[{}],"dim_pct":{},"target_mode":{}}}}}"#
             ),
             self.popup_seq,
             json::escape_str(&self.active_profile),
@@ -324,6 +350,13 @@ impl DaemonStatus {
             json::escape_str(self.slash.mode.as_str()),
             self.slash.brightness,
             self.slash.interval,
+            self.oled.available,
+            json::escape_str(&self.oled.panel_model),
+            json::escape_str(&self.oled.monitor_name),
+            self.oled.refresh_hz,
+            oled_hz_json.join(","),
+            self.oled.dim_pct,
+            self.oled.target_mode,
         )
     }
 }

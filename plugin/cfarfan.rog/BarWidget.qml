@@ -13,7 +13,7 @@ BarWidget {
 
   property bool popupOpen: false
   property int lastPopupSeq: -1
-  property int activeTab: 0 // 0=Power, 1=Lights, 2=Tuning, 3=Fans
+  property int activeTab: 0 // 0=Power, 1=Lights, 2=Tuning, 3=Fans, 4=OLED
   property bool managingProfiles: false
   property int activeFanChannel: 0 // 0=CPU, 1=GPU
 
@@ -58,6 +58,14 @@ BarWidget {
   property var cpuCurvePoints: []
   property bool gpuCurveEnabled: false
   property var gpuCurvePoints: []
+
+  // OLED Care (auto-detected via eDP EDID; hidden on non-OLED laptops)
+  property bool oledAvailable: false
+  property string oledPanelModel: ""
+  property int oledRefreshHz: 0
+  property var oledAvailableHz: []
+  property int oledDimPct: 100
+  property bool oledTargetMode: false
 
   readonly property var auraColors: [
     "#FF2A2A", "#FF6B00", "#FFD000", "#00E676",
@@ -206,6 +214,18 @@ BarWidget {
       if (st.gpu_fan_curve) {
         root.gpuCurveEnabled = !!st.gpu_fan_curve.enabled
         root.gpuCurvePoints = Array.isArray(st.gpu_fan_curve.points) ? st.gpu_fan_curve.points : []
+      }
+
+      if (st.oled) {
+        root.oledAvailable = !!st.oled.available
+        root.oledPanelModel = st.oled.panel_model ? String(st.oled.panel_model) : ""
+        root.oledRefreshHz = (st.oled.refresh_hz !== null && st.oled.refresh_hz !== undefined) ? Number(st.oled.refresh_hz) : 0
+        root.oledAvailableHz = Array.isArray(st.oled.available_hz) ? st.oled.available_hz : []
+        root.oledDimPct = (st.oled.dim_pct !== null && st.oled.dim_pct !== undefined) ? Number(st.oled.dim_pct) : 100
+        root.oledTargetMode = !!st.oled.target_mode
+        if (!root.oledAvailable && root.activeTab === 4) {
+          root.activeTab = 0
+        }
       }
     } catch (e) {
       // Ignore transient parse errors
@@ -389,24 +409,35 @@ BarWidget {
           font.pixelSize: Style.font.body
         }
 
-        // 4 Tabs: Power | Lights | Tuning | Fans
+        // Tabs: Power | Lights | Tuning | Fans (| OLED when OLED panel detected)
         Row {
+          id: tabBar
           visible: root.daemonOnline
           width: parent.width
           spacing: Style.space(4)
 
+          readonly property var tabList: root.oledAvailable
+            ? [
+                strings.t("tab.power"),
+                strings.t("tab.lights"),
+                strings.t("tab.tuning"),
+                strings.t("tab.fans"),
+                strings.t("tab.oled")
+              ]
+            : [
+                strings.t("tab.power"),
+                strings.t("tab.lights"),
+                strings.t("tab.tuning"),
+                strings.t("tab.fans")
+              ]
+
           Repeater {
-            model: [
-              strings.t("tab.power"),
-              strings.t("tab.lights"),
-              strings.t("tab.tuning"),
-              strings.t("tab.fans")
-            ]
+            model: tabBar.tabList
 
             Rectangle {
               required property int index
               required property string modelData
-              width: (parent.width - Style.space(12)) / 4
+              width: (tabBar.width - Style.space(4) * (tabBar.tabList.length - 1)) / tabBar.tabList.length
               height: Style.space(25)
               radius: Style.cornerRadius
               color: root.activeTab === index ? column.activeTabFill : (tabMa.containsMouse ? column.hoverFill : "transparent")
@@ -1637,6 +1668,304 @@ BarWidget {
                 }
               }
             }
+          }
+        }
+
+        // ==================== TAB 4: OLED CARE (OLED-ONLY) ====================
+        Column {
+          visible: root.daemonOnline && root.oledAvailable && root.activeTab === 4
+          width: parent.width
+          spacing: Style.space(8)
+
+          // Detected OLED panel info badge
+          Rectangle {
+            visible: root.oledPanelModel.length > 0
+            width: parent.width
+            height: Style.space(24)
+            radius: Style.cornerRadius
+            color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06)
+            border.width: 1
+            border.color: column.subtleBorder
+
+            Text {
+              anchors.centerIn: parent
+              width: parent.width - Style.space(12)
+              horizontalAlignment: Text.AlignHCenter
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: "OLED · " + root.oledPanelModel
+              color: Commons.Color.popups.text
+              opacity: 0.85
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          // Flicker-Free Software Dimming (30%..100%)
+          Row {
+            width: parent.width
+            spacing: column.colGap
+
+            Text {
+              width: column.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("label.oledDim")
+              color: Commons.Color.popups.text
+              opacity: 0.82
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Row {
+              width: column.controlWidth
+              spacing: Style.space(4)
+
+              Rectangle {
+                width: column.stepBtnWidth
+                height: column.controlHeight
+                radius: Style.cornerRadius
+                color: dimMinMa.containsMouse ? column.hoverFill : "transparent"
+                border.width: 1
+                border.color: column.subtleBorder
+                Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "−"; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.body }
+                MouseArea {
+                  id: dimMinMa
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.runAction(["set-oled-dim", String(Math.max(30, root.oledDimPct - 10))])
+                }
+              }
+
+              Text {
+                width: column.controlWidth - column.stepBtnWidth * 2 - Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
+                text: Commons.I18n.formatNumber(root.oledDimPct) + "%"
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: root.oledDimPct < 100
+              }
+
+              Rectangle {
+                width: column.stepBtnWidth
+                height: column.controlHeight
+                radius: Style.cornerRadius
+                color: dimPlusMa.containsMouse ? column.hoverFill : "transparent"
+                border.width: 1
+                border.color: column.subtleBorder
+                Text { anchors.centerIn: parent; textFormat: Text.PlainText; text: "+"; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.body }
+                MouseArea {
+                  id: dimPlusMa
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.runAction(["set-oled-dim", String(Math.min(100, root.oledDimPct + 10))])
+                }
+              }
+            }
+          }
+
+          // OLED Target Mode (dim inactive windows)
+          Row {
+            width: parent.width
+            spacing: column.colGap
+
+            Text {
+              width: column.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("label.oledTarget")
+              color: Commons.Color.popups.text
+              opacity: 0.82
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Rectangle {
+              width: column.controlWidth
+              height: column.controlHeight
+              radius: Style.cornerRadius
+              color: root.oledTargetMode ? column.activeTabFill : (tgtMa.containsMouse ? column.hoverFill : "transparent")
+              border.width: 1
+              border.color: root.oledTargetMode ? Commons.Color.accent : column.subtleBorder
+
+              Text {
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: root.oledTargetMode ? strings.t("value.on") : strings.t("value.off")
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: root.oledTargetMode
+              }
+
+              MouseArea {
+                id: tgtMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.runAction(["toggle-oled-target"])
+              }
+            }
+          }
+
+          // Refresh Rate pills (e.g. 60Hz | 240Hz)
+          Row {
+            visible: root.oledAvailableHz.length > 0
+            width: parent.width
+            spacing: column.colGap
+
+            Text {
+              width: column.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("label.refreshRate")
+              color: Commons.Color.popups.text
+              opacity: 0.82
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Row {
+              width: column.controlWidth
+              spacing: Style.space(4)
+
+              Repeater {
+                model: root.oledAvailableHz
+
+                Rectangle {
+                  required property int modelData
+                  width: (column.controlWidth - Style.space(4) * Math.max(0, root.oledAvailableHz.length - 1)) / Math.max(1, root.oledAvailableHz.length)
+                  height: column.controlHeight
+                  radius: Style.cornerRadius
+                  color: root.oledRefreshHz === modelData ? column.activeTabFill : (hzMa.containsMouse ? column.hoverFill : "transparent")
+                  border.width: 1
+                  border.color: root.oledRefreshHz === modelData ? Commons.Color.accent : column.subtleBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: Commons.I18n.formatNumber(modelData) + "Hz"
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: root.oledRefreshHz === modelData
+                  }
+
+                  MouseArea {
+                    id: hzMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.runAction(["set-refresh-rate", String(modelData)])
+                  }
+                }
+              }
+            }
+          }
+
+          // Top Bar Burn-in Protection (Glassy | Hidden | Opaque)
+          Row {
+            width: parent.width
+            spacing: column.colGap
+
+            Text {
+              width: column.labelWidth
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: strings.t("label.barStyle")
+              color: Commons.Color.popups.text
+              opacity: 0.82
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Row {
+              width: column.controlWidth
+              spacing: Style.space(4)
+
+              Repeater {
+                model: [
+                  { id: "glassy", label: strings.t("value.glassy") },
+                  { id: "none", label: strings.t("value.none") },
+                  { id: "opaque", label: strings.t("value.opaque") }
+                ]
+
+                Rectangle {
+                  required property var modelData
+                  width: (column.controlWidth - Style.space(8)) / 3
+                  height: column.controlHeight
+                  radius: Style.cornerRadius
+                  color: barBgMa.containsMouse ? column.hoverFill : "transparent"
+                  border.width: 1
+                  border.color: column.subtleBorder
+
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: modelData.label
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                  }
+
+                  MouseArea {
+                    id: barBgMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.bar.run("omarchy bar background " + modelData.id)
+                  }
+                }
+              }
+            }
+          }
+
+          // Instant DPMS Panel Off button
+          Rectangle {
+            width: parent.width
+            height: Style.space(28)
+            radius: Style.cornerRadius
+            color: dpmsMa.containsMouse ? column.activeTabFill : column.hoverFill
+            border.width: 1
+            border.color: Commons.Color.accent
+
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: strings.t("action.screenOff")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            MouseArea {
+              id: dpmsMa
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                root.close()
+                root.runAction(["oled-screen-off"])
+              }
+            }
+          }
+
+          Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            text: strings.t("hint.oledCare")
+            color: Commons.Color.popups.text
+            opacity: 0.65
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
           }
         }
       }

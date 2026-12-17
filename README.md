@@ -53,7 +53,7 @@ flowchart LR
 | **Lid Slash Lighting** | USB HID `0B05:193B` (`0x5E`) | On/Off toggle, all 16 Zephyrus Slash modes, brightness (`0..255`), and animation interval (`0..5`) |
 | **Armoury Tuning** | `asus-armoury` firmware-attributes | CPU `PPT PL1` / `PL2` (W), NVIDIA `Dynamic Boost` (W) & `Temp Target` (°C), GPU `Eco` / `Standard` / `MUX Ultimate`, `Panel Overdrive`, `Boot Sound` |
 | **Custom Fan Curves** | `asus_custom_fan_curve` `hwmon` | Live CPU & GPU fan RPM + temperatures, `Auto` vs `Custom` 8-point curves, 4 presets (`Silent`, `Balanced`, `Turbo`, `Max`), interactive bar chart |
-| **OLED Backlight** | `i915` modprobe (`GU605*`) | Optional `enable_dpcd_backlight=3` fix for Zephyrus G16 OLED panels |
+| **OLED Care** *(auto-detected)* | eDP EDID + `hyprsunset` + Hyprland | Shown **only** on OLED panels (`ATNA*`/OLED EDID): Flicker-free software dimming (`30..100%`), Target Mode (dim inactive windows), `60Hz`/`240Hz` refresh toggle, bar burn-in style, and 1-click DPMS panel off |
 
 > Tested live on the **ASUS ROG Zephyrus G16 (GU605MZ)** (Intel Core Ultra + NVIDIA GeForce RTX 4080 Laptop GPU).
 
@@ -110,6 +110,13 @@ Click the **ROG icon + mode + CPU temp** (`󰌢 B 52°`) in your Omarchy bar —
   - Toggle **Auto** (ASUS firmware curve) vs **Custom**
   - Interactive **8-bar visual fan curve chart** (bars at or below your live temperature highlight in your theme's accent color; click any bar to set its speed directly)
   - In **Custom** mode: 1-click presets (**Silent**, **Balanced**, **Turbo**, **Max**) + 8-point `−` / `+` fine-tuning grid
+- **OLED tab** *(automatically hidden on non-OLED laptops)*:
+  - Displays detected OLED panel model from eDP EDID (e.g. `SDC ATNA60DL01-0`)
+  - **Flicker-Free Dim**: `30..100%` software gamma dimming via `hyprsunset` to avoid low-brightness PWM flicker
+  - **Target Mode**: dims inactive Hyprland windows (`decoration:dim_inactive`) to reduce static UI burn-in
+  - **Refresh Rate**: 1-click `60Hz` ↔ `240Hz` toggle (also configurable per Hyprland profile!)
+  - **Bar Burn-in**: 1-click `Glassy` / `Hidden` / `Opaque` top bar background
+  - **Turn OLED Panel Off (DPMS)**: instant blackout so the panel's TCON can run hardware Pixel Refresh
 
 ---
 
@@ -136,6 +143,10 @@ Click the **ROG icon + mode + CPU temp** (`󰌢 B 52°`) in your Omarchy bar —
 | `omarchy-rog create-profile <name> [regex]` | Create a new per-app profile |
 | `omarchy-rog rename-profile <old> <new>` | Rename an existing profile |
 | `omarchy-rog delete-profile <name>` | Delete a profile |
+| `omarchy-rog set-oled-dim <30..100>` | Set OLED flicker-free software dimming % |
+| `omarchy-rog toggle-oled-target` | Toggle OLED Target Mode (dim inactive windows) |
+| `omarchy-rog set-refresh-rate <hz>` | Switch internal OLED panel refresh rate (`60` / `240`) |
+| `omarchy-rog oled-screen-off` | Turn OLED panel off immediately (DPMS off) |
 | `omarchy-rog reload` | Reload `~/.config/omarchy-rog/config.toml` |
 
 ---

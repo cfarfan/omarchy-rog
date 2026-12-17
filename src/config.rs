@@ -31,6 +31,9 @@ pub struct ProfileSettings {
     pub cpu_fan_curve: Option<String>,
     pub gpu_fan_custom: Option<bool>,
     pub gpu_fan_curve: Option<String>,
+    pub oled_dim_pct: Option<u8>,
+    pub oled_target_mode: Option<bool>,
+    pub oled_refresh_hz: Option<u32>,
 }
 
 impl ProfileSettings {
@@ -57,6 +60,9 @@ impl ProfileSettings {
             cpu_fan_curve: overlay.cpu_fan_curve.clone().or_else(|| self.cpu_fan_curve.clone()),
             gpu_fan_custom: overlay.gpu_fan_custom.or(self.gpu_fan_custom),
             gpu_fan_curve: overlay.gpu_fan_curve.clone().or_else(|| self.gpu_fan_curve.clone()),
+            oled_dim_pct: overlay.oled_dim_pct.or(self.oled_dim_pct),
+            oled_target_mode: overlay.oled_target_mode.or(self.oled_target_mode),
+            oled_refresh_hz: overlay.oled_refresh_hz.or(self.oled_refresh_hz),
         }
     }
 
@@ -313,6 +319,9 @@ fn apply_kv(s: &mut ProfileSettings, key: &str, val: &str) {
         "cpu_fan_curve" => s.cpu_fan_curve = Some(val.to_string()),
         "gpu_fan_custom" => s.gpu_fan_custom = parse_bool(val),
         "gpu_fan_curve" => s.gpu_fan_curve = Some(val.to_string()),
+        "oled_dim_pct" => s.oled_dim_pct = val.parse().ok(),
+        "oled_target_mode" => s.oled_target_mode = parse_bool(val),
+        "oled_refresh_hz" => s.oled_refresh_hz = val.parse().ok(),
         _ => {}
     }
 }
@@ -380,6 +389,15 @@ fn write_settings_toml(out: &mut String, s: &ProfileSettings) {
     }
     if let Some(v) = &s.gpu_fan_curve {
         out.push_str(&format!("gpu_fan_curve = {}\n", quote(v)));
+    }
+    if let Some(v) = s.oled_dim_pct {
+        out.push_str(&format!("oled_dim_pct = {v}\n"));
+    }
+    if let Some(v) = s.oled_target_mode {
+        out.push_str(&format!("oled_target_mode = {v}\n"));
+    }
+    if let Some(v) = s.oled_refresh_hz {
+        out.push_str(&format!("oled_refresh_hz = {v}\n"));
     }
 }
 
