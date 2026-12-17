@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Tiny non-resizable floating GTK4 prompt for creating or renaming omarchy-rog profiles."""
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, Gtk
+
+
+class PromptApp(Adw.Application):
+    def __init__(self, mode: str, arg1: str):
+        super().__init__(
+            application_id="dev.cfarfan.OmarchyRogPrompt",
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
+        )
+        self.mode = mode
+        self.arg1 = arg1
+
+    def do_activate(self):
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
+        title = f"Rename '{self.arg1}'" if self.mode == "rename" else "New Profile"
+        win = Adw.ApplicationWindow(application=self, title=title)
+        win.set_resizable(False)
+        win.set_default_size(340, 150 if self.mode == "rename" else 200)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(16)
+        box.set_margin_bottom(16)
+        box.set_margin_start(16)
+        box.set_margin_end(16)
+
+        lbl = Gtk.Label(label=title, xalign=0)
+        lbl.add_css_class("title-4")
+        box.append(lbl)
+
+        name_entry = Gtk.Entry()
+        name_entry.set_placeholder_text("Profile name")
+        if self.mode == "rename":
+            name_entry.set_text(self.arg1)
+            name_entry.select_region(0, -1)
+        box.append(name_entry)
+
+        class_entry = None
+        if self.mode == "create":
+            class_entry = Gtk.Entry()
+            class_entry.set_placeholder_text("Window class regex (optional)")
+            if self.arg1:
+                class_entry.set_text(f"(?i){self.arg1}")
+            box.append(class_entry)
+
+        def submit(*_):
+            val = name_entry.get_text().strip()
+            if not val:
+                return
+            if self.mode == "rename":
+                subprocess.run(["omarchy-rog", "rename-profile", self.arg1, val], check=False)
+            else:
+                cls = class_entry.get_text().strip() if class_entry else ""
+                cmd = ["omarchy-rog", "create-profile", val]
+                if cls:
+                    cmd.append(cls)
+                subprocess.run(cmd, check=False)
+            win.close()
+
+        name_entry.connect("activate", submit)
+        if class_entry:
+            class_entry.connect("activate", submit)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_row.set_halign(Gtk.Align.END)
+        cancel_btn = Gtk.Button(label="Cancel")
+        cancel_btn.connect("clicked", lambda *_: win.close())
+        ok_btn = Gtk.Button(label="Save")
+        ok_btn.add_css_class("suggested-action")
+        ok_btn.connect("clicked", submit)
+        btn_row.append(cancel_btn)
+        btn_row.append(ok_btn)
+        box.append(btn_row)
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect(
+            "key-pressed",
+            lambda _c, kv, _kc, _s: (win.close() or True) if kv == Gdk.KEY_Escape else False,
+        )
+        win.add_controller(key_ctrl)
+
+        win.set_content(box)
+        win.present()
+        name_entry.grab_focus()
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ("rename", "create"):
+        print("Usage: omarchy-rog-prompt <rename <old>|create [class]>", file=sys.stderr)
+        sys.exit(1)
+    mode = sys.argv[1]
+    arg1 = sys.argv[2] if len(sys.argv) > 2 else ""
+    app = PromptApp(mode, arg1)
+    sys.exit(app.run([sys.argv[0]]))
+
+
+if __name__ == "__main__":
+    main()

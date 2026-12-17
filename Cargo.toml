@@ -1,0 +1,15 @@
+[package]
+name = "omarchy-rog"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Native ASUS ROG hardware daemon (profiles, Aura RGB, Slash lighting, Armoury tuning, fan curves) and Omarchy shell plugin"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

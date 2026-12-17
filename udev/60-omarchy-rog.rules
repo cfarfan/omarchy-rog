@@ -1,0 +1,9 @@
+# Grant seated user access to ASUS ROG Aura RGB & Slash Lighting HID devices.
+# Must sort before 73-seat-late.rules so TAG+="uaccess" is applied by logind.
+ACTION=="remove", GOTO="omarchy_rog_end"
+SUBSYSTEM!="hidraw", GOTO="omarchy_rog_end"
+
+# ASUS ROG Keyboard Aura RGB (0B05:19B6 and related) & Lid Slash Lighting (0B05:193B)
+ATTRS{idVendor}=="0b05", TAG+="uaccess"
+
+LABEL="omarchy_rog_end"
