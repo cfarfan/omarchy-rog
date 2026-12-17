@@ -202,8 +202,21 @@ fn extract_float(json_chunk: &str, key: &str) -> Option<f64> {
     rest[..end].parse::<f64>().ok()
 }
 
+fn hyprctl_ok(args: &[&str]) -> bool {
+    let Ok(out) = Command::new("hyprctl").args(args).output() else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let trimmed = text.trim();
+    trimmed == "ok" || trimmed.is_empty()
+}
+
 pub fn set_refresh_rate(hz: u32) -> Result<u32, String> {
-    let info = query_edp_monitor().ok_or_else(|| "Internal eDP monitor not found in Hyprland".to_string())?;
+    let info = query_edp_monitor()
+        .ok_or_else(|| "Internal eDP monitor not found in Hyprland".to_string())?;
     let target = if info.available_hz.contains(&hz) {
         hz
     } else {
@@ -213,49 +226,59 @@ pub fn set_refresh_rate(hz: u32) -> Result<u32, String> {
             .min_by_key(|&&v| v.abs_diff(hz))
             .unwrap_or(&hz)
     };
+    let lua = format!(
+        r#"hl.monitor({{ output = "{}", mode = "{}x{}@{}", position = "auto", scale = {} }})"#,
+        info.name, info.width, info.height, target, info.scale
+    );
+    if hyprctl_ok(&["eval", &lua]) {
+        return Ok(target);
+    }
     let spec = format!(
         "{},{}x{}@{},auto,{}",
         info.name, info.width, info.height, target, info.scale
     );
-    let status = Command::new("hyprctl")
-        .args(["keyword", "monitor", &spec])
-        .status()
-        .map_err(|e| format!("Failed to run hyprctl: {e}"))?;
-    if !status.success() {
-        return Err(format!("hyprctl monitor {spec} failed"));
+    if hyprctl_ok(&["keyword", "monitor", &spec]) {
+        return Ok(target);
     }
-    Ok(target)
+    Err(format!("Failed to set monitor refresh rate to {target}Hz"))
 }
 
 pub fn set_target_mode(enabled: bool) -> Result<(), String> {
+    let lua = if enabled {
+        "hl.config({ decoration = { dim_inactive = true, dim_strength = 0.28 } })"
+    } else {
+        "hl.config({ decoration = { dim_inactive = false } })"
+    };
+    if hyprctl_ok(&["eval", lua]) {
+        return Ok(());
+    }
     let val = if enabled { "true" } else { "false" };
-    let st1 = Command::new("hyprctl")
-        .args(["keyword", "decoration:dim_inactive", val])
-        .status()
-        .map_err(|e| format!("Failed to run hyprctl: {e}"))?;
-    if !st1.success() {
-        return Err("Failed to set decoration:dim_inactive".into());
+    if hyprctl_ok(&["keyword", "decoration:dim_inactive", val]) {
+        if enabled {
+            let _ = hyprctl_ok(&["keyword", "decoration:dim_strength", "0.28"]);
+        }
+        return Ok(());
     }
-    if enabled {
-        let _ = Command::new("hyprctl")
-            .args(["keyword", "decoration:dim_strength", "0.28"])
-            .status();
-    }
-    Ok(())
+    Err("Failed to toggle OLED Target Mode".into())
 }
 
 pub fn turn_screen_off(monitor_name: &str) -> Result<(), String> {
-    let mut cmd = Command::new("hyprctl");
-    cmd.args(["dispatch", "dpms", "off"]);
-    if !monitor_name.is_empty() {
-        cmd.arg(monitor_name);
-    }
-    let st = cmd.status().map_err(|e| format!("Failed to run hyprctl dpms off: {e}"))?;
-    if st.success() {
-        Ok(())
+    let lua = if monitor_name.is_empty() {
+        r#"hl.dsp.dpms("off")"#.to_string()
     } else {
-        Err("hyprctl dispatch dpms off failed".into())
+        format!(r#"hl.dsp.dpms("off", "{monitor_name}")"#)
+    };
+    if hyprctl_ok(&["eval", &lua]) {
+        return Ok(());
     }
+    let mut args = vec!["dispatch", "dpms", "off"];
+    if !monitor_name.is_empty() {
+        args.push(monitor_name);
+    }
+    if hyprctl_ok(&args) {
+        return Ok(());
+    }
+    Err("Failed to turn off display (DPMS off)".into())
 }
 
 /// Apply flicker-free software dimming via `hyprsunset` gamma (30..=100%).
