@@ -53,6 +53,8 @@
   "info.kernel": "Kernel",
   "info.batteryHealth": "Bat Health",
   "info.powerDraw": "Power Draw",
+  "info.network": "Network",
+  "info.ipLink": "IP / Link",
   "value.quiet": "Quiet",
   "value.balanced": "Balanced",
   "value.performance": "Perf",

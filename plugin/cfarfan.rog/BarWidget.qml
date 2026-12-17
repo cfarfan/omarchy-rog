@@ -2061,6 +2061,18 @@ BarWidget {
                 value: Commons.I18n.formatNumber(Number(s.bat_power_mw) / 1000.0, 1) + " W"
               })
             }
+            if (s.net_iface) {
+              var netStr = s.net_ssid
+                ? (String(s.net_ssid) + " (" + String(s.net_iface) + (s.net_driver ? (" · " + String(s.net_driver)) : "") + ")")
+                : (String(s.net_iface) + (s.net_driver ? (" (" + String(s.net_driver) + ")") : ""))
+              rows.push({ label: strings.t("info.network"), value: netStr })
+            }
+            if (s.net_ip || s.net_link) {
+              var ipParts = []
+              if (s.net_ip) ipParts.push(String(s.net_ip))
+              if (s.net_link) ipParts.push(String(s.net_link))
+              rows.push({ label: strings.t("info.ipLink"), value: ipParts.join(" · ") })
+            }
             return rows
           }
 

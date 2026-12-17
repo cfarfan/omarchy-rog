@@ -30,6 +30,11 @@ pub struct SystemInfo {
     pub bat_health_pct: Option<u8>,
     pub bat_cycles: Option<u32>,
     pub bat_power_mw: Option<u32>,
+    pub net_iface: String,
+    pub net_driver: String,
+    pub net_ip: String,
+    pub net_ssid: String,
+    pub net_link: String,
 }
 
 impl SystemInfo {
@@ -40,7 +45,8 @@ impl SystemInfo {
                 r#""mem_used_mb":{},"mem_total_mb":{},"#,
                 r#""gpu_name":{},"gpu_vram_used_mb":{},"gpu_vram_total_mb":{},"gpu_clock_mhz":{},"#,
                 r#""board_name":{},"bios_version":{},"bios_date":{},"kernel":{},"#,
-                r#""bat_health_pct":{},"bat_cycles":{},"bat_power_mw":{}}}"#
+                r#""bat_health_pct":{},"bat_cycles":{},"bat_power_mw":{},"#,
+                r#""net_iface":{},"net_driver":{},"net_ip":{},"net_ssid":{},"net_link":{}}}"#
             ),
             json::escape_str(&self.cpu_model),
             self.cpu_cores,
@@ -61,6 +67,11 @@ impl SystemInfo {
             json::opt_u8(self.bat_health_pct),
             json::opt_u32(self.bat_cycles),
             json::opt_u32(self.bat_power_mw),
+            json::escape_str(&self.net_iface),
+            json::escape_str(&self.net_driver),
+            json::escape_str(&self.net_ip),
+            json::escape_str(&self.net_ssid),
+            json::escape_str(&self.net_link),
         )
     }
 }
@@ -303,12 +314,119 @@ fn collect_battery_health() -> (Option<u8>, Option<u32>, Option<u32>) {
     (None, None, None)
 }
 
+fn collect_network() -> (String, String, String, String, String) {
+    let mut iface = String::new();
+    let mut ip = String::new();
+
+    if let Ok(out) = Command::new("ip")
+        .args(["-4", "-o", "addr", "show", "scope", "global"])
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() >= 4 && parts[2] == "inet" {
+                    let candidate = parts[1].to_string();
+                    // Skip virtual/container bridges if a physical NIC exists
+                    let is_virt = candidate.starts_with("docker")
+                        || candidate.starts_with("br-")
+                        || candidate.starts_with("veth")
+                        || candidate.starts_with("virbr")
+                        || candidate.starts_with("tailscale");
+                    let addr = parts[3].split('/').next().unwrap_or("").to_string();
+                    if iface.is_empty() || !is_virt {
+                        iface = candidate;
+                        ip = addr;
+                        if !is_virt {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Fallback: first non-loopback `up` interface from /sys/class/net
+    if iface.is_empty() {
+        if let Ok(rd) = fs::read_dir("/sys/class/net") {
+            let mut names: Vec<String> = rd
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|n| n != "lo")
+                .collect();
+            names.sort();
+            for n in names {
+                let state = read_trim(&format!("/sys/class/net/{n}/operstate"));
+                if state == "up" {
+                    iface = n;
+                    break;
+                }
+            }
+        }
+    }
+
+    if iface.is_empty() {
+        return (String::new(), String::new(), String::new(), String::new(), String::new());
+    }
+
+    let uevent = fs::read_to_string(format!("/sys/class/net/{iface}/device/uevent"))
+        .unwrap_or_default();
+    let driver = uevent
+        .lines()
+        .find_map(|l| l.strip_prefix("DRIVER="))
+        .unwrap_or("")
+        .to_string();
+
+    let mut ssid = String::new();
+    let mut signal = String::new();
+    let mut bitrate = String::new();
+
+    if let Ok(out) = Command::new("iw").args(["dev", &iface, "link"]).output() {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let t = line.trim();
+                if let Some(v) = t.strip_prefix("SSID:") {
+                    ssid = v.trim().to_string();
+                } else if let Some(v) = t.strip_prefix("signal:") {
+                    signal = v.trim().to_string();
+                } else if let Some(v) = t.strip_prefix("tx bitrate:") {
+                    if let Some(mbps) = v.split_whitespace().next().and_then(|n| n.parse::<f64>().ok()) {
+                        bitrate = format!("{} Mbps", mbps.round() as u32);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut link_parts = Vec::new();
+    if !signal.is_empty() {
+        link_parts.push(signal);
+    }
+    if !bitrate.is_empty() {
+        link_parts.push(bitrate);
+    } else if ssid.is_empty() {
+        // Wired Ethernet speed from sysfs
+        let spd = read_trim(&format!("/sys/class/net/{iface}/speed"));
+        if let Ok(mbps) = spd.parse::<i32>() {
+            if mbps > 0 {
+                link_parts.push(format!("{mbps} Mbps"));
+            }
+        }
+    }
+    let link = link_parts.join(" · ");
+
+    (iface, driver, ip, ssid, link)
+}
+
 pub fn collect(poll_nvidia: bool) -> SystemInfo {
     let (cpu_model, cpu_cores, cpu_threads, cpu_freq_mhz, cpu_max_mhz, cpu_governor) =
         collect_cpu();
     let (mem_used_mb, mem_total_mb) = collect_memory();
     let (gpu_name, gpu_vram_used_mb, gpu_vram_total_mb, gpu_clock_mhz) = collect_gpu(poll_nvidia);
     let (bat_health_pct, bat_cycles, bat_power_mw) = collect_battery_health();
+    let (net_iface, net_driver, net_ip, net_ssid, net_link) = collect_network();
 
     SystemInfo {
         cpu_model,
@@ -330,5 +448,10 @@ pub fn collect(poll_nvidia: bool) -> SystemInfo {
         bat_health_pct,
         bat_cycles,
         bat_power_mw,
+        net_iface,
+        net_driver,
+        net_ip,
+        net_ssid,
+        net_link,
     }
 }
