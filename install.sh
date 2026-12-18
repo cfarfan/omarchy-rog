@@ -157,7 +157,9 @@ fi
 echo "Installing systemd user service to $SERVICE_DEST..."
 install -Dm644 "$REPO_DIR/systemd/omarchy-rog.service" "$SERVICE_DEST"
 systemctl --user daemon-reload
-systemctl --user enable --now omarchy-rog.service
+systemctl --user enable omarchy-rog.service
+# restart (not just start) so an already-running daemon picks up the new binary
+systemctl --user restart omarchy-rog.service
 
 if command -v omarchy >/dev/null 2>&1; then
   omarchy plugin validate "$PLUGIN_DEST"
