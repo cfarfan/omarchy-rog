@@ -2,7 +2,7 @@
   "tooltip.connected": "%1 · %2 · %3",
   "tooltip.disconnected": "ASUS ROG: daemon offline",
   "title.disconnected": "omarchy-rog offline",
-  "subtitle.disconnected": "Start omarchy-rog.service to connect",
+  "subtitle.disconnected": "The daemon is not running. First time? Run ~/.config/omarchy/plugins/cfarfan.rog/install.sh in a terminal. Otherwise start omarchy-rog.service.",
   "tab.power": "Power",
   "tab.lights": "Lights",
   "tab.tuning": "Tuning",

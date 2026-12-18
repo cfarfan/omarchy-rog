@@ -70,21 +70,47 @@ flowchart LR
 ### Quick Install
 
 ```bash
+omarchy plugin add https://github.com/cfarfan/omarchy-rog.git --enable
+~/.config/omarchy/plugins/cfarfan.rog/install.sh
+```
+
+The first command clones this repo as an Omarchy plugin and puts the widget on your bar. The widget
+shows as offline until the second command builds and starts the daemon behind it.
+
+> **Note:** Run `install.sh` as your regular user (do **not** prefix with `sudo`). It prompts for `sudo` internally only to install udev/tmpfiles rules, mask conflicting `asusd.service` (reversible via `sudo systemctl unmask asusd.service`), and apply the Zephyrus G16 OLED DPCD backlight fix if not already present.
+
+### Install from a clone
+
+For development, or to keep the source somewhere else:
+
+```bash
 git clone https://github.com/cfarfan/omarchy-rog.git
 cd omarchy-rog
 ./install.sh
 ```
 
-> **Note:** Run `./install.sh` as your regular user (do **not** prefix with `sudo`). It prompts for `sudo` internally only to install udev/tmpfiles rules, mask conflicting `asusd.service` (reversible via `sudo systemctl unmask asusd.service`), and apply the Zephyrus G16 OLED DPCD backlight fix if not already present.
+Here the installer copies the widget (`manifest.json`, `BarWidget.qml`, `i18n/`) into
+`~/.config/omarchy/plugins/cfarfan.rog`, replacing what is there, so make plugin changes in the clone.
 
-What `./install.sh` does:
+What `install.sh` does:
 1. Compiles `omarchy-rog` in release mode and installs it to `~/.local/bin/omarchy-rog` (plus `omarchy-rog-prompt` for profile create/rename prompts).
-2. Copies the Omarchy bar plugin to `~/.config/omarchy/plugins/cfarfan.rog`, validates it, and places it in the right section of your bar.
+2. From a clone, copies the Omarchy bar plugin to `~/.config/omarchy/plugins/cfarfan.rog`; either way validates it and places it in the right section of your bar.
 3. Stops and masks `asusd.service` / `asus-shutdown.service` if present so it doesn't fight `omarchy-rog` (skip with `--skip-mask-asusd`).
 4. Installs [60-omarchy-rog.rules](udev/60-omarchy-rog.rules) and [omarchy-rog.conf](tmpfiles/omarchy-rog.conf) for non-root HID & sysfs control (and cleans up legacy `99-asus-rog-aura-unlock.rules` since LampArray unlock is built in).
 5. Configures Hyprland Fn-key bindings in `~/.config/hypr/bindings.lua` (`Fn+F4` Aura RGB, `Fn+F5` Thermal Profile, `Fn+F6` Screenshot/OCR, and the **ROG key** `XF86Launch1` to toggle the Omarchy bar popup). Skip with `--skip-fn-keys`.
 6. Configures Intel OLED DPCD backlight (`/etc/modprobe.d/i915-backlight.conf`) on `GU605*` laptops if not already set (skip with `--skip-backlight`).
 7. Installs and starts the `omarchy-rog.service` systemd user unit.
+
+### Updating
+
+```bash
+omarchy plugin update cfarfan.rog
+~/.config/omarchy/plugins/cfarfan.rog/install.sh
+```
+
+The first command pulls the new version; the second rebuilds the daemon and restarts it. From a
+clone, `git pull --ff-only` and run `./install.sh` again instead. If the widget still looks like the
+old version afterwards, run `omarchy-restart-shell`.
 
 ---
 
